@@ -3,163 +3,212 @@
 
 ## Project Overview
 
-This project is an IoT-based monitoring system designed to monitor temperature, detect movement and identify possible tampering.
+This project is an IoT monitoring system that measures temperature, detects possible tampering and reports readings over a segmented wireless network.
 
-The system uses a Raspberry Pi Pico to collect sensor data, display information and communicate with an MQTT broker. A Python dashboard receives and displays the data remotely.
-
-A UPS provides battery backup during electricity interruptions, allowing the equipment to continue operating.
+A Raspberry Pi Pico 2 W reads the sensors, shows information on an LCD and publishes it to a Mosquitto MQTT broker. A Cisco access point and switch carry the traffic on a dedicated IoT VLAN. A UPS board keeps the Pico running during power interruptions.
 
 ## Main Features
 
-- **Temperature monitoring:** Measures the surrounding temperature using a thermistor.
-- **Motion detection:** Detects movement using a PIR motion sensor.
-- **Tamper detection:** Monitors the system for unauthorised physical interference.
-- **LCD display:** Displays temperature readings and system alerts locally.
-- **MQTT communication:** Sends sensor readings and security events to an MQTT broker.
-- **Python dashboard:** Receives and displays monitoring information remotely.
-- **UPS backup:** Provides battery power during interruptions to the main electricity supply.
+- **Temperature monitoring** using a thermistor.
+- **Motion detection** using a PIR sensor.
+- **Tamper detection** using a tilt switch.
+- **LCD display** for temperature, battery level and alerts.
+- **MQTT communication** for sensor readings and device status.
+- **Python dashboard** that shows live readings in a web browser.
+- **UPS battery backup** for the Pico, with an estimated battery percentage.
+- **Network segmentation** with separate management and IoT VLANs.
 
-## Hardware Components
+## Hardware
 
-### Networking Equipment
-
-| Device | Model | Description |
+| Device | Model | Purpose |
 |---|---|---|
-| Cisco Switch | Catalyst 2960-C (WS-C2960C-8PC-L) | Provides wired network connectivity between the monitoring system and the network infrastructure. |
-| Cisco Wireless Access Point | AIR-LAP1142N-E-K9 | Provides wireless connectivity for devices connecting to the network. |
-| Raspberry Pi Pico | Pico 2 W | Main microcontroller responsible for collecting sensor readings, processing events and communicating through Wi-Fi and MQTT. |
+| Switch | Cisco Catalyst 2960-C (WS-C2960C-8PC-L) | VLANs, trunking, DHCP and PoE for the AP |
+| Access point | Cisco AIR-LAP1142N-E-K9 (autonomous firmware) | Wireless access for the IoT network |
+| Microcontroller | Raspberry Pi Pico 2 W | Sensors, LCD, Wi-Fi and MQTT |
+| UPS | UPS Pico Lite V0.4 with 18650 cell | Battery backup for the Pico |
+| Sensors | Thermistor, PIR, tilt switch | Temperature, motion and tamper |
+| Display | 1602 I2C LCD | Local readings and alerts |
 
-### Sensors and Electronic Components
+## Network Design
 
-| Device | Description |
+```
+Pico 2 W ~~Wi-Fi (SSID: IoT)~~ AP ==trunk== Fa0/2 [ 2960-C ] Fa0/3 ── PC (broker + dashboard)
+                                                   Fa0/1 ── Management PC
+```
+
+| VLAN | Name | Subnet | Use |
+|---|---|---|---|
+| 10 | MGMT | 192.168.10.0/24 | AP and switch management (native VLAN) |
+| 30 | IOT | 192.168.30.0/24 | Pico and MQTT broker |
+
+| Device | Address |
 |---|---|
-| Thermistor | Measures environmental temperature through changes in electrical resistance. |
-| PIR Motion Sensor | Detects movement within its detection range. |
-| Tamper Sensor | Detects physical interference with the monitoring enclosure. |
-| LCD Display | Displays temperature readings and system alerts locally. |
-| UPS | Provides backup battery power to keep the equipment running during power interruptions. |
-| Breadboard | Used to assemble the electronic circuit. |
-| Resistors | Used in the thermistor voltage-divider circuit. |
-| Jumper Wires | Connect the electronic components. |
+| Switch VLAN 10 / VLAN 30 | 192.168.10.1 / 192.168.30.1 |
+| Access point | DHCP (VLAN 10) |
+| PC / MQTT broker | 192.168.30.10 (static) |
+| Pico 2 W | 192.168.30.20 (static) |
 
-## Software and Technologies
+| Switch port | Connected to | Mode |
+|---|---|---|
+| Fa0/1 | Management PC | Access, VLAN 10 |
+| Fa0/2 | Access point | Trunk, VLANs 10 and 30, native 10 |
+| Fa0/3 | PC / broker | Access, VLAN 30 |
 
-- MicroPython
-- Python 3
-- MQTT
-- Eclipse Mosquitto MQTT Broker
-- Paho MQTT Python Client
-- Raspberry Pi Pico
+## Switch Configuration
+
+```
+ip dhcp excluded-address 192.168.10.1 192.168.10.20
+ip dhcp excluded-address 192.168.30.1 192.168.30.29
+!
+ip dhcp pool MGMT
+ network 192.168.10.0 255.255.255.0
+ip dhcp pool IOT
+ network 192.168.30.0 255.255.255.0
+!
+vlan 10
+ name MGMT
+vlan 30
+ name IOT
+!
+interface FastEthernet0/1
+ description MANAGEMENT
+ switchport access vlan 10
+ switchport mode access
+ spanning-tree portfast
+!
+interface FastEthernet0/2
+ description AP
+ switchport trunk allowed vlan 10,30
+ switchport trunk native vlan 10
+ switchport mode trunk
+ spanning-tree portfast trunk
+!
+interface FastEthernet0/3
+ description PC
+ switchport access vlan 30
+ switchport mode access
+ spanning-tree portfast
+!
+interface Vlan10
+ ip address 192.168.10.1 255.255.255.0
+interface Vlan30
+ ip address 192.168.30.1 255.255.255.0
+```
+
+## Access Point Configuration
+
+```
+dot11 ssid IoT
+ vlan 30
+ authentication open
+ authentication key-management wpa version 2
+ guest-mode
+ wpa-psk ascii <YOUR_WIFI_PASSWORD>
+!
+interface Dot11Radio0
+ encryption vlan 30 mode ciphers aes-ccm
+ ssid IoT
+ no shutdown
+!
+interface Dot11Radio0.10
+ encapsulation dot1Q 10 native
+ bridge-group 1
+interface Dot11Radio0.30
+ encapsulation dot1Q 30
+ bridge-group 30
+!
+interface GigabitEthernet0.10
+ encapsulation dot1Q 10 native
+ bridge-group 1
+interface GigabitEthernet0.30
+ encapsulation dot1Q 30
+ bridge-group 30
+!
+interface BVI1
+ ip address dhcp
+```
+
+`authentication open` is the 802.11 association method. The network is still protected by WPA2-PSK with AES.
+
+## Software
+
+- MicroPython with `umqtt.simple`
+- Python 3 with `paho-mqtt`
+- Eclipse Mosquitto MQTT broker
 - PowerShell (Windows)
 
-## System Architecture
+## Setup
 
-```text
-       SENSORS
-          |
-          v
-   Raspberry Pi Pico
-          |
-          +------> LCD Display
-          |
-          v
-      MQTT Broker
-      (Mosquitto)
-          |
-          v
-    Python Dashboard
-      (Paho MQTT)
+### 1. MQTT broker
 
-   UPS --> Backup power
-          for the system
+Create a user, then add these settings to `mosquitto.conf`:
+
+```
+listener 1883
+allow_anonymous false
+password_file C:\Program Files\Mosquitto\passwd
 ```
 
-## Installation and Setup
+Allow TCP port 1883 through Windows Firewall from the local network only.
 
-### 1. Hardware Setup
+### 2. Raspberry Pi Pico
 
-1. Connect the thermistor to the Raspberry Pi Pico using a voltage-divider circuit.
-2. Connect the PIR motion sensor to a suitable GPIO pin.
-3. Connect the tamper sensor to a GPIO input.
-4. Connect the LCD display using the selected communication interface.
-5. Connect the UPS to provide backup power to the required equipment.
-6. Check all connections before powering on the system.
+1. Install MicroPython and `umqtt.simple`.
+2. Set the Wi-Fi name, password, broker address and MQTT login in `main.py`.
+3. Set the static address:
 
-### 2. Raspberry Pi Pico Configuration
+```python
+wlan.ifconfig(("192.168.30.20", "255.255.255.0",
+               "192.168.30.10", "192.168.30.10"))
+```
 
-1. Install MicroPython on the Raspberry Pi Pico.
-2. Configure the GPIO pins for the sensors.
-3. Configure the LCD display.
-4. Connect the Pico to the network using the selected network interface.
-5. Configure the MQTT broker IP address and credentials.
-6. Run the MicroPython monitoring program.
+4. Save the program to the Pico as `main.py`.
 
-### 3. MQTT Broker Setup
+### 3. Python dashboard
 
-Install Eclipse Mosquitto on the computer acting as the MQTT broker.
-
-Configure the broker to:
-
-- Listen for MQTT connections.
-- Use the appropriate network port.
-- Authenticate clients using a username and password.
-- Receive sensor readings and security events.
-
-### 4. Python Dashboard Setup
-
-Install Python 3 on the Windows computer.
-
-Install the MQTT client library:
-
-```powershell
+```
 pip install paho-mqtt
-```
-
-Navigate to the folder containing the dashboard:
-
-```powershell
-cd path\to\project
-```
-
-Run the dashboard:
-
-```powershell
 python dashboard.py
 ```
 
-The dashboard connects to the Mosquitto broker and subscribes to the relevant MQTT topics.
+Open `http://localhost:8000`.
 
-## Expected System Behaviour
+## Verification
 
-| Event | System Response |
+```
+show vlan brief
+show interfaces trunk
+show ip dhcp binding
+show dot11 associations      (on the AP)
+```
+
+```
+mosquitto_sub -h localhost -u <user> -P <password> -t "serverroom/#" -v
+```
+
+## Expected Behaviour
+
+| Event | Response |
 |---|---|
-| Temperature changes | Updated temperature is displayed and published through MQTT. |
-| Motion detected | Motion event is displayed on the LCD and reported through MQTT. |
-| Tampering detected | Tamper alert is displayed on the LCD and reported through MQTT. |
-| Main electricity interrupted | UPS supplies backup battery power. |
-| MQTT connection lost | Remote monitoring is temporarily unavailable until communication is restored. |
+| Temperature changes | Updated on the LCD and published over MQTT |
+| Motion detected | Shown on the LCD and reported over MQTT |
+| Tampering detected | Shown on the LCD and reported over MQTT |
+| External power lost | UPS keeps the Pico running |
+| Wi-Fi or MQTT lost | The Pico retries the connection automatically |
 
-## Project Objectives
-
-1. Develop an IoT monitoring system using a Raspberry Pi Pico.
-2. Monitor environmental temperature.
-3. Detect movement and possible physical tampering.
-4. Display local information and alerts using an LCD.
-5. Implement MQTT communication for remote monitoring.
-6. Develop a Python dashboard to visualise sensor information.
-7. Integrate a UPS to improve system availability during power interruptions.
+The UPS powers only the Pico. Remote monitoring also needs the switch, access point and PC to remain powered.
 
 ## Future Improvements
 
-- Add historical temperature graphs.
-- Store sensor readings in a database.
-- Implement automatic MQTT reconnection.
-- Add a web-based dashboard.
-- Improve sensor calibration and monitoring reliability.
+- Apply and test ACLs to limit IoT traffic.
+- Secure switch and AP management with SSH.
+- Add historical temperature graphs and a database.
+- Add TLS to MQTT.
+- Improve sensor calibration.
 
 ## Author
 
-**Luis Ramirez**
+Luis Ramirez
 
 IoT, Networking and Cloud Computing Project.
 
