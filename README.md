@@ -21,14 +21,23 @@ A UPS provides battery backup during electricity interruptions, allowing the equ
 
 ## Hardware Components
 
+### Networking Equipment
+
+| Device | Model | Description |
+|---|---|---|
+| Cisco Switch | Catalyst 2960-C (WS-C2960C-8PC-L) | Provides wired network connectivity between the monitoring system and the network infrastructure. |
+| Cisco Wireless Access Point | AIR-LAP1142N-E-K9 | Provides wireless connectivity for devices connecting to the network. |
+| Raspberry Pi Pico | Pico 2 W | Main microcontroller responsible for collecting sensor readings, processing events and communicating through Wi-Fi and MQTT. |
+
+### Sensors and Electronic Components
+
 | Device | Description |
 |---|---|
-| Raspberry Pi Pico | Main microcontroller responsible for reading sensors and controlling the system. |
 | Thermistor | Measures environmental temperature through changes in electrical resistance. |
 | PIR Motion Sensor | Detects movement within its detection range. |
 | Tamper Sensor | Detects physical interference with the monitoring enclosure. |
-| LCD Display | Displays temperature readings and system alerts. |
-| UPS | Provides backup battery power to keep the system running during power interruptions. |
+| LCD Display | Displays temperature readings and system alerts locally. |
+| UPS | Provides backup battery power to keep the equipment running during power interruptions. |
 | Breadboard | Used to assemble the electronic circuit. |
 | Resistors | Used in the thermistor voltage-divider circuit. |
 | Jumper Wires | Connect the electronic components. |
