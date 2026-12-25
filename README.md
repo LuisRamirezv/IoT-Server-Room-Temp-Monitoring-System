@@ -158,3 +158,7 @@ IoT, Networking and Cloud Computing Project.
 
 <img width="1600" height="1200" alt="WhatsApp Image 2026-12-25 at 14 55 27" src="https://github.com/user-attachments/assets/32fc834f-18aa-46c7-898d-56a7f8174475" />
 
+<img width="1200" height="1600" alt="WhatsApp Image 2026-12-25 at 14 55 19 (1)" src="https://github.com/user-attachments/assets/c3c01741-1c69-4ad1-9fe6-f2b863c06546" />
+<img width="1600" height="1200" alt="WhatsApp Image 2026-12-25 at 14 55 19" src="https://github.com/user-attachments/assets/f61fe71e-3dd1-48ce-a9da-4a348a85093d" />
+<img width="683" height="518" alt="image" src="https://github.com/user-attachments/assets/ed6e205b-31f5-429b-88c3-1d0aeeec353c" />
+<img width="748" height="479" alt="image" src="https://github.com/user-attachments/assets/13c927fd-a9cf-43b3-8dd5-1bbbb97f2450" />
